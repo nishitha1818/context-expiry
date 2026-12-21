@@ -313,6 +313,50 @@ Action inputs: `directory` (default `.`), `strict`, `expiry-only`, `recursive` (
 
 Make the check a required status check if you want failing expiry or stale-reference checks to prevent merging. ContextExpiry does not intercept or filter instructions during live agent execution.
 
+## Other CI systems and local checks
+
+The same CLI works outside GitHub Actions. Use Node.js 20 or newer, and run from the repository root. These examples pin the package version and fail on warnings as well as errors with `--strict`. The first `npx` invocation may need to download the package; the scan itself is offline and read-only.
+
+### GitLab CI
+
+Add a job to `.gitlab-ci.yml` (for a runner using container images):
+
+```yaml
+context-expiry:
+  image: node:24
+  script:
+    - npx --yes context-expiry@0.1.0 . --strict
+```
+
+The job fails when the scanner returns a nonzero exit code. Configure a scheduled GitLab pipeline as well if you want to catch expiry dates even when nobody pushes a commit.
+
+### Git pre-commit hook
+
+In a local clone, create `.git/hooks/pre-commit` with the following contents and make it executable (`chmod +x .git/hooks/pre-commit`). If you already have a hook, add the scan to it rather than replacing it.
+
+```sh
+#!/bin/sh
+set -e
+cd "$(git rev-parse --show-toplevel)"
+npx --yes context-expiry@0.1.0 . --strict
+```
+
+This checks the working tree at commit time and blocks the commit on a failing scan. Hooks are local to each clone; use CI for a shared check.
+
+### npm script
+
+Add the script to the existing `scripts` object in your `package.json`:
+
+```json
+{
+  "scripts": {
+    "lint:context": "npx --yes context-expiry@0.1.0 . --strict"
+  }
+}
+```
+
+Then run `npm run lint:context` locally or as a step in another CI system. For an environment without package-registry access, install the pinned version as a development dependency ahead of time.
+
 ## Programmatic API
 
 The same npm package provides the pure scanner and combined linter. These exported operations are read-only.
