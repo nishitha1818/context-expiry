@@ -23,7 +23,7 @@ Usage: context-expiry [directory] [options]
   --strict              Fail on warnings as well as errors
   --today <date>        Simulate a UTC YYYY-MM-DD date
   --warning-days <n>    Override expiry warning window
-  --expiry-only         Run only expiry and approaching-expiry rules
+  --expiry-only         Run only expiry, approaching-expiry and expiry-too-far rules
   --fix                 Apply verified stale-reference corrections, then re-lint
   --fix-dry-run         Preview verified corrections without writing
   --renew <id>          Preview the renewal of a uniquely identified expiry marker
@@ -87,9 +87,14 @@ function run(): number {
     config.expiryWarningDays = validateWarningDays(Number(values['warning-days']));
   }
   if (values['expiry-only']) {
-    for (const id of RULE_IDS) if (id !== 'context-expiry' && id !== 'context-expiry-soon') config.rules[id] = 'off';
+    for (const id of RULE_IDS)
+      if (id !== 'context-expiry' && id !== 'context-expiry-soon' && id !== 'expiry-too-far') config.rules[id] = 'off';
   }
-  const expiryOptions = { today: config.asOfDate, warningDays: config.expiryWarningDays };
+  const expiryOptions = {
+    today: config.asOfDate,
+    warningDays: config.expiryWarningDays,
+    maxExpiryDays: config.maxExpiryDays,
+  };
   let discovery = discoverAll(root, config.files, discoveryOptions);
   let files = discovery.files;
   let issues = lint(files, root, config);
@@ -137,6 +142,7 @@ function run(): number {
   const expiryInventory = {
     today: inventory.today,
     warningDays: inventory.warningDays,
+    maxExpiryDays: inventory.maxExpiryDays,
     summary: inventory.summary,
     records: inventory.records.map(({ dateStart, dateEnd, ...record }) => record),
   };

@@ -6,7 +6,8 @@ export type RuleId =
   | 'token-bloat'
   | 'conflicting-tools'
   | 'context-expiry'
-  | 'context-expiry-soon';
+  | 'context-expiry-soon'
+  | 'expiry-too-far';
 export interface TextEdit {
   start: number;
   end: number;
@@ -31,6 +32,7 @@ export interface Config {
   rules: Record<RuleId, RuleSetting>;
   maxTokens: number;
   expiryWarningDays: number;
+  maxExpiryDays?: number;
   /** Internal CLI simulation parameter, not configurable in JSON. */
   asOfDate?: string;
   ignorePaths: string[];

@@ -3,7 +3,7 @@ import { checkDeadPaths } from './rules/dead-paths';
 import { checkDeadScripts } from './rules/dead-scripts';
 import { checkConflicts } from './rules/conflicts';
 import { checkTokenBloat, estimateTokens } from './rules/token-bloat';
-import { checkExpired, checkExpiring } from './rules/context-expiry';
+import { checkExpired, checkExpiring, checkTooFar } from './rules/context-expiry';
 
 export const RULES: Record<RuleId, LintRule> = {
   'dead-paths': checkDeadPaths,
@@ -12,6 +12,7 @@ export const RULES: Record<RuleId, LintRule> = {
   'conflicting-tools': checkConflicts,
   'context-expiry': checkExpired,
   'context-expiry-soon': checkExpiring,
+  'expiry-too-far': checkTooFar,
 };
 export function lint(files: ContextFile[], root: string, config: Config): LintIssue[] {
   return Object.entries(RULES)

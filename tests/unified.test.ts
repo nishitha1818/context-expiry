@@ -104,3 +104,38 @@ test('public API exposes expiry and combined linting without running CLI', t => 
   assert.equal(scanExpiry(files, { today: '2027-01-15' }).summary.expired, 1);
   assert.equal(lint(files, f.root, c)[0].rule, 'context-expiry');
 });
+
+test('maxExpiryDays config drives expiry-too-far severity on, off and error', t => {
+  const f = fixture(t);
+  f.write('AGENTS.md', '# Agents\n\n<!-- context-expiry: 2031-01-24; id: freeze -->\nKeep the freeze.\n');
+  const config = (severity?: string) =>
+    f.write(
+      '.context-expiry.json',
+      JSON.stringify({
+        maxExpiryDays: 180,
+        ...(severity ? { rules: { 'expiry-too-far': severity } } : {}),
+      }),
+    );
+  config();
+  const onResult = cli(f.root, '--expiry-only');
+  const on = { status: onResult.status, report: JSON.parse(onResult.stdout) };
+  assert.equal(on.status, 0);
+  assert.equal(on.report.issues.length, 1);
+  assert.equal(on.report.issues[0].rule, 'expiry-too-far');
+  assert.equal(on.report.issues[0].severity, 'warning');
+  assert.match(
+    on.report.issues[0].message,
+    /Expiry is 1,470 days away \(max 180\). Is this rule really temporary\? ID: freeze\./,
+  );
+  assert.equal(on.report.expiryInventory.maxExpiryDays, 180);
+  assert.equal(on.report.expiryInventory.summary.tooFar, 1);
+  config('off');
+  assert.equal(JSON.parse(cli(f.root, '--expiry-only').stdout).issues.length, 0);
+  config('error');
+  const asErrorResult = cli(f.root, '--expiry-only');
+  const asError = { status: asErrorResult.status, report: JSON.parse(asErrorResult.stdout) };
+  assert.equal(asError.status, 1);
+  assert.equal(asError.report.issues[0].severity, 'error');
+  f.write('.context-expiry.json', JSON.stringify({ maxExpiryDays: -1 }));
+  assert.equal(cli(f.root, '--expiry-only').status, 2);
+});

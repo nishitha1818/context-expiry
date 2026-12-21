@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `expiry-too-far` rule (default warning), driven by the optional `maxExpiryDays` setting: temporary instructions expiring more than `maxExpiryDays` days away are flagged. The check is opt-in and inactive until `maxExpiryDays` is configured; the maximum is inclusive.
+
 ## [0.1.0] - 2026-12-19
 
 First public open-source release.

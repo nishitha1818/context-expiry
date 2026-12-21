@@ -74,6 +74,7 @@ The remaining warning signals another approaching expiry. With strict mode, the 
 |---|---|---|
 | `context-expiry` | Error | Expired or invalid explicitly annotated temporary instructions. |
 | `context-expiry-soon` | Warning | Instructions approaching the end of their declared validity window. |
+| `expiry-too-far` | Warning | Temporary instructions expiring implausibly far in the future (opt-in via `maxExpiryDays`). |
 | `dead-paths` | Error | Explicit backticked repository paths that no longer exist. |
 | `dead-scripts` | Error | Simple explicit `npm run`, `pnpm run`, `yarn run`, or `bun run` commands whose scripts are absent from the nearest `package.json` (or an enclosing one). |
 | `conflicting-tools` | Error | Contradictory affirmative package-manager directives between instruction files in the same folder. |
@@ -130,7 +131,7 @@ context-expiry . --today 2027-01-15
 | `--format <text\|json\|sarif>` | Report format (default `text`); `sarif` is for GitHub code scanning |
 | `--recursive` | Also scan nested instruction files in subdirectories (monorepos) |
 | `--strict` | Fail on warnings as well as errors |
-| `--expiry-only` | Run only the two expiry rules |
+| `--expiry-only` | Run only the three expiry rules |
 | `--today <date>` | Simulate a UTC `YYYY-MM-DD` date |
 | `--warning-days <n>` | Override the expiry warning window |
 | `--fix-dry-run` / `--fix` | Preview / apply verified stale-reference corrections |
@@ -177,10 +178,12 @@ Add `.context-expiry.json` at the repository root:
   "recursive": true,
   "exclude": ["packages/legacy"],
   "expiryWarningDays": 7,
+  "maxExpiryDays": 180,
   "maxTokens": 1500,
   "rules": {
     "context-expiry": "error",
     "context-expiry-soon": "warning",
+    "expiry-too-far": "warning",
     "dead-paths": "error",
     "dead-scripts": "error",
     "conflicting-tools": "warning",
@@ -197,7 +200,7 @@ Add `.context-expiry.json` at the repository root:
 }
 ```
 
-All settings are optional; without a config file, the defaults are the five files above, the default severities in the rules table, a 7-day warning window and a 2,000-token budget per file. `files` replaces the default file list. Rule severity is `error`, `warning`, or `off`. Warning days must be an integer from 0–3650 and token budget a positive integer. Ignore and replacement lists refer to exact paths or script names; no patterns. `recursive` is `true` or `false` (default `false`); `exclude` lists repository-relative folders to skip in recursive mode. `--config settings/lint.json` provides an explicit repository-relative config path.
+All settings are optional; without a config file, the defaults are the five files above, the default severities in the rules table, a 7-day warning window and a 2,000-token budget per file. `files` replaces the default file list. Rule severity is `error`, `warning`, or `off`. Warning days must be an integer from 0–3650 and token budget a positive integer. `maxExpiryDays` is optional and opt-in: when set (an integer from 0–36500), `expiry-too-far` warns about temporary instructions whose expiry is more than that many days away; exactly `maxExpiryDays` away is fine, and without the setting the rule is inactive. Ignore and replacement lists refer to exact paths or script names; no patterns. `recursive` is `true` or `false` (default `false`); `exclude` lists repository-relative folders to skip in recursive mode. `--config settings/lint.json` provides an explicit repository-relative config path.
 
 Migration: if `.context-expiry.json` is absent, ContextExpiry reads the earlier `.contextlintrc.json` file. If both are present the canonical file takes precedence; they are not merged. The old standalone `warningDays` field is accepted as an alias for `expiryWarningDays`; specifying both is an error.
 

@@ -11,9 +11,10 @@ export interface ContextFile {
 export interface ExpiryOptions {
   today?: string;
   warningDays?: number;
+  maxExpiryDays?: number;
 }
-export type ExpiryState = 'active' | 'expiring' | 'expired' | 'invalid';
-export type ExpiryCode = 'expired' | 'expiring' | 'invalid';
+export type ExpiryState = 'active' | 'expiring' | 'expired' | 'too-far' | 'invalid';
+export type ExpiryCode = 'expired' | 'expiring' | 'too-far' | 'invalid';
 export interface ExpiryIssue {
   code: ExpiryCode;
   severity: 'error' | 'warning';
@@ -43,12 +44,14 @@ export interface ExpiryRecord {
 export interface ExpiryReport {
   today: string;
   warningDays: number;
+  maxExpiryDays: number | null;
   summary: {
     filesScanned: number;
     annotatedInstructions: number;
     active: number;
     expiring: number;
     expired: number;
+    tooFar: number;
     invalid: number;
     errors: number;
     warnings: number;
@@ -70,6 +73,12 @@ export function dateValue(date: string): number {
 export function validateWarningDays(value: number): number {
   if (!Number.isSafeInteger(value) || value < 0 || value > 3650)
     throw new Error('warningDays must be an integer between 0 and 3650.');
+  return value;
+}
+
+export function validateMaxExpiryDays(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > 36500)
+    throw new Error('maxExpiryDays must be an integer between 0 and 36500.');
   return value;
 }
 export function validateId(id: string): boolean {
@@ -142,7 +151,7 @@ function visibleText(text: string, state: { inComment: boolean }): string {
   }
   return out;
 }
-function parseFile(file: ContextFile, todayMs: number, warningDays: number) {
+function parseFile(file: ContextFile, todayMs: number, warningDays: number, maxExpiryDays: number | null) {
   const records: ExpiryRecord[] = [];
   const issues: ExpiryIssue[] = [];
   let pending: Pending | undefined;
@@ -221,7 +230,14 @@ function parseFile(file: ContextFile, todayMs: number, warningDays: number) {
         instructionLine: number,
         instruction: visible.trim(),
         daysRemaining,
-        status: daysRemaining < 0 ? 'expired' : daysRemaining <= warningDays ? 'expiring' : 'active',
+        status:
+          daysRemaining < 0
+            ? 'expired'
+            : maxExpiryDays !== null && daysRemaining > maxExpiryDays
+              ? 'too-far'
+              : daysRemaining <= warningDays
+                ? 'expiring'
+                : 'active',
       });
       pending = undefined;
     }
@@ -233,7 +249,8 @@ export function scanExpiry(files: ReadonlyArray<ContextFile>, options: ExpiryOpt
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   const todayMs = dateValue(today);
   const warningDays = validateWarningDays(options.warningDays ?? DEFAULT_WARNING_DAYS);
-  const parsed = files.map(f => parseFile(f, todayMs, warningDays));
+  const maxExpiryDays = options.maxExpiryDays === undefined ? null : validateMaxExpiryDays(options.maxExpiryDays);
+  const parsed = files.map(f => parseFile(f, todayMs, warningDays, maxExpiryDays));
   const records = parsed.flatMap(p => p.records);
   const issues = parsed.flatMap(p => p.issues);
   const ids = new Map<string, ExpiryRecord[]>();
@@ -263,6 +280,13 @@ export function scanExpiry(files: ReadonlyArray<ContextFile>, options: ExpiryOpt
         severity: 'error',
         message: `Instruction expired on ${record.expiresOn} (${-record.daysRemaining} day(s) overdue). Review, renew, or remove it manually.`,
       });
+    } else if (record.status === 'too-far' && maxExpiryDays !== null) {
+      issues.push({
+        ...meta,
+        code: 'too-far',
+        severity: 'warning',
+        message: `Expiry is ${record.daysRemaining.toLocaleString('en-US')} days away (max ${maxExpiryDays}). Is this rule really temporary?`,
+      });
     } else if (record.status === 'expiring') {
       issues.push({
         ...meta,
@@ -278,6 +302,7 @@ export function scanExpiry(files: ReadonlyArray<ContextFile>, options: ExpiryOpt
   return {
     today,
     warningDays,
+    maxExpiryDays,
     records,
     issues,
     summary: {
@@ -286,6 +311,7 @@ export function scanExpiry(files: ReadonlyArray<ContextFile>, options: ExpiryOpt
       active: records.filter(r => r.status === 'active').length,
       expiring: records.filter(r => r.status === 'expiring').length,
       expired: records.filter(r => r.status === 'expired').length,
+      tooFar: records.filter(r => r.status === 'too-far').length,
       invalid: issues.filter(i => i.code === 'invalid').length,
       errors: issues.filter(i => i.severity === 'error').length,
       warnings: issues.filter(i => i.severity === 'warning').length,
