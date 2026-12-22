@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Detect backticked repository glob patterns (`*`, `**` and `?`) with no matching paths.
+
 ## [0.1.0] - 2026-12-19
 
 First public open-source release.
