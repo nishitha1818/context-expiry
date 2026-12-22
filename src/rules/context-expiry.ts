@@ -1,13 +1,21 @@
 import type { LintRule, LintIssue } from '../types';
 import { scanExpiry } from '../expiry/core';
 import { escapeControl as safe } from '../text';
-function run(files: Parameters<LintRule>[0], config: Parameters<LintRule>[2], soon: boolean): LintIssue[] {
-  const report = scanExpiry(files, { today: config.asOfDate, warningDays: config.expiryWarningDays });
+function run(
+  files: Parameters<LintRule>[0],
+  config: Parameters<LintRule>[2],
+  mode: 'expired' | 'expiring' | 'too-far',
+): LintIssue[] {
+  const report = scanExpiry(files, {
+    today: config.asOfDate,
+    warningDays: config.expiryWarningDays,
+    maxExpiryDays: config.maxExpiryDays,
+  });
   return report.issues
-    .filter(i => (i.code === 'expiring') === soon)
+    .filter(i => (mode === 'expired' ? i.code === 'expired' || i.code === 'invalid' : i.code === mode))
     .map(i => ({
-      rule: soon ? 'context-expiry-soon' : 'context-expiry',
-      severity: soon ? 'warning' : 'error',
+      rule: mode === 'expiring' ? 'context-expiry-soon' : mode === 'too-far' ? 'expiry-too-far' : 'context-expiry',
+      severity: mode === 'expired' ? 'error' : 'warning',
       file: i.file,
       line: i.line,
       message: safe(
@@ -27,5 +35,6 @@ function run(files: Parameters<LintRule>[0], config: Parameters<LintRule>[2], so
       // An expiry finding is never fixable by the general --fix command.
     }));
 }
-export const checkExpired: LintRule = (files, _root, config) => run(files, config, false);
-export const checkExpiring: LintRule = (files, _root, config) => run(files, config, true);
+export const checkExpired: LintRule = (files, _root, config) => run(files, config, 'expired');
+export const checkExpiring: LintRule = (files, _root, config) => run(files, config, 'expiring');
+export const checkTooFar: LintRule = (files, _root, config) => run(files, config, 'too-far');

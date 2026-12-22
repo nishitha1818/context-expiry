@@ -14,6 +14,12 @@ const RULE_INFO: Record<RuleId, { name: string; short: string; full: string; lev
     short: 'Instruction approaching its expiry date',
     full: 'An expiry-annotated instruction reaches its review date within the configured warning window.',
   },
+  'expiry-too-far': {
+    name: 'ExpiryTooFar',
+    level: 'warning',
+    short: 'Expiry date is implausibly far in the future',
+    full: 'An expiry-annotated temporary instruction expires further away than the configured maxExpiryDays maximum. Bring the expiry within the maximum, or remove the annotation if the instruction is permanent.',
+  },
   'dead-paths': {
     name: 'DeadPath',
     level: 'error',

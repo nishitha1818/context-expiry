@@ -1,6 +1,6 @@
 import { Config, RuleId, RuleSetting } from './types';
 import { readRepoFile, relativeName } from './repository';
-import { DEFAULT_WARNING_DAYS, validateWarningDays } from './expiry/core';
+import { DEFAULT_WARNING_DAYS, validateMaxExpiryDays, validateWarningDays } from './expiry/core';
 
 export const RULE_IDS: RuleId[] = [
   'dead-paths',
@@ -9,6 +9,7 @@ export const RULE_IDS: RuleId[] = [
   'conflicting-tools',
   'context-expiry',
   'context-expiry-soon',
+  'expiry-too-far',
 ];
 // A trailing '/' marks a directory of Cursor rule files (*.mdc), searched within that directory.
 export const DEFAULT_FILES = [
@@ -32,9 +33,11 @@ export function defaults(): Config {
       'conflicting-tools': 'error',
       'context-expiry': 'error',
       'context-expiry-soon': 'warning',
+      'expiry-too-far': 'warning',
     },
     maxTokens: 2000,
     expiryWarningDays: DEFAULT_WARNING_DAYS,
+    maxExpiryDays: undefined,
     ignorePaths: [],
     ignoreScripts: [],
     pathReplacements: Object.create(null),
@@ -108,6 +111,9 @@ export function loadConfig(root: string, custom?: string): Config {
     if (!Number.isSafeInteger(input.maxTokens) || (input.maxTokens as number) < 1)
       throw new Error('maxTokens must be a positive integer');
     config.maxTokens = input.maxTokens as number;
+  }
+  if (input.maxExpiryDays !== undefined) {
+    config.maxExpiryDays = validateMaxExpiryDays(input.maxExpiryDays);
   }
   if (input.expiryWarningDays !== undefined && input.warningDays !== undefined)
     throw new Error('Specify either expiryWarningDays or warningDays, not both.');

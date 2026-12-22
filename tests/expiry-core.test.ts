@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scanExpiry, planRenewal, dateValue, validateWarningDays } from '../src/expiry/core';
+import { scanExpiry, planRenewal, dateValue, validateMaxExpiryDays, validateWarningDays } from '../src/expiry/core';
 const file = (content: string, name = 'AGENTS.md') => ({ name, content });
 const options = { today: '2027-01-15', warningDays: 7 };
 const marker = (date: string, meta = '') =>
@@ -171,4 +171,51 @@ test('unmarked instructions are not given an inferred expiry', () => {
 test('invalid option values are errors', () => {
   assert.throws(() => scanExpiry([], { today: '2027-02-30' }));
   for (const value of [-1, 1.5, 3651, NaN, Infinity]) assert.throws(() => validateWarningDays(value));
+});
+
+test('expiry-too-far flags a date years away when maxExpiryDays is set', () => {
+  const report = scanExpiry([file(marker('2031-01-24', 'id: freeze'))], {
+    ...options,
+    maxExpiryDays: 180,
+  });
+  assert.equal(report.issues.length, 1);
+  assert.equal(report.issues[0].code, 'too-far');
+  assert.equal(report.issues[0].severity, 'warning');
+  assert.equal(report.issues[0].message, 'Expiry is 1,470 days away (max 180). Is this rule really temporary?');
+  assert.equal(report.records[0].status, 'too-far');
+  assert.equal(report.records[0].daysRemaining, 1470);
+  assert.equal(report.summary.tooFar, 1);
+  assert.equal(report.maxExpiryDays, 180);
+  const duplicate = scanExpiry(
+    [file(marker('2031-01-24', 'id: freeze')), file(marker('2031-01-24', 'id: freeze'), 'CLAUDE.md')],
+    { ...options, maxExpiryDays: 180 },
+  );
+  assert.ok(duplicate.issues.length > 0);
+  assert.ok(duplicate.issues.every(issue => issue.code === 'invalid'));
+});
+
+test('maxExpiryDays is inclusive at the boundary', () => {
+  const atMax = scanExpiry([file(marker('2027-07-14'))], { ...options, maxExpiryDays: 180 });
+  assert.equal(atMax.issues.length, 0);
+  assert.equal(atMax.summary.tooFar, 0);
+  const pastMax = scanExpiry([file(marker('2027-07-15'))], { ...options, maxExpiryDays: 180 });
+  assert.equal(pastMax.issues.length, 1);
+  assert.equal(pastMax.issues[0].message, 'Expiry is 181 days away (max 180). Is this rule really temporary?');
+});
+
+test('expiry-too-far is opt-in and silent without maxExpiryDays', () => {
+  const report = scanExpiry([file(marker('2031-01-24', 'id: freeze'))], options);
+  assert.equal(report.issues.length, 0);
+  assert.equal(report.records[0].status, 'active');
+  assert.equal(report.summary.tooFar, 0);
+  assert.equal(report.maxExpiryDays, null);
+});
+
+test('invalid maxExpiryDays values are rejected', () => {
+  for (const value of [-1, 1.5, 36501, Number.NaN, Number.POSITIVE_INFINITY, '180']) {
+    assert.throws(() => validateMaxExpiryDays(value), /maxExpiryDays/);
+  }
+  assert.equal(validateMaxExpiryDays(0), 0);
+  assert.equal(validateMaxExpiryDays(36500), 36500);
+  assert.throws(() => scanExpiry([file(marker('2031-01-24'))], { ...options, maxExpiryDays: -1 }), /maxExpiryDays/);
 });
