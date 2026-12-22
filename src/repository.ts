@@ -15,6 +15,13 @@ export function relativeName(value: string): string | undefined {
     return;
   return name;
 }
+/** The same relative path grammar, allowing only the supported glob metacharacters. */
+export function globName(value: string): string | undefined {
+  if (!/[*?]/.test(value) || /[\[\]{}]/.test(value)) return;
+  if (!relativeName(value.replace(/[*?]/g, 'x'))) return;
+  return value.replace(/^\.\//, '').replace(/\/$/, '');
+}
+
 export type Entry = 'file' | 'directory' | 'missing' | 'unsupported';
 /** Never dereference symlinks inside the scan root. */
 export function entry(root: string, name: string): Entry {
@@ -114,6 +121,84 @@ export const DEFAULT_EXCLUDES = [
 ];
 const MAX_DIRECTORIES = 20000;
 const MAX_RULE_DEPTH = 8;
+
+/** Match one path component without a regex or recursion on the filename. */
+function matchComponent(pattern: string, name: string): boolean {
+  let p = 0;
+  let n = 0;
+  let star = -1;
+  let retry = 0;
+  while (n < name.length) {
+    if (pattern[p] === '*') {
+      star = p++;
+      retry = n;
+    } else if (pattern[p] === '?' || pattern[p] === name[n]) {
+      p++;
+      n++;
+    } else if (star >= 0) {
+      p = star + 1;
+      n = ++retry;
+    } else return false;
+  }
+  while (pattern[p] === '*') p++;
+  return p === pattern.length;
+}
+
+/**
+ * Check a validated pattern inside the repository. Undefined means the scan was
+ * incomplete, not that the pattern is stale. Never follow a symlink, even for a
+ * literal segment; wildcard discovery respects the recursive scan exclusions.
+ */
+export function globExists(root: string, value: string, exclude: string[] = []): boolean | undefined {
+  const clean = globName(value);
+  if (!clean || clean.length > 4096) return;
+  const parts = clean.split('/');
+  const directoriesOnly = value.endsWith('/');
+  const skipNames = new Set(DEFAULT_EXCLUDES);
+  const skipPaths = new Set(exclude);
+  const stack: { name: string; index: number }[] = [{ name: '', index: 0 }];
+  const seen = new Set<string>();
+  let incomplete = false;
+  while (stack.length) {
+    const { name, index } = stack.pop()!;
+    const key = index + ':' + name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (seen.size > MAX_DIRECTORIES) return;
+    const kind = name ? entry(root, name) : 'directory';
+    if (index === parts.length) {
+      if (kind === 'directory' || (!directoriesOnly && kind === 'file')) return true;
+      continue;
+    }
+    if (kind !== 'directory') continue;
+    const part = parts[index];
+    if (!/[*?]/.test(part)) {
+      stack.push({ name: join(name, part), index: index + 1 });
+      continue;
+    }
+    let items: fs.Dirent[];
+    try {
+      items = fs.readdirSync(path.join(root, name), { withFileTypes: true });
+    } catch {
+      incomplete = true;
+      continue;
+    }
+    for (const item of items) {
+      if (!item.isDirectory() && !item.isFile()) continue;
+      const child = join(name, item.name);
+      if (item.isDirectory() && (skipNames.has(item.name) || skipPaths.has(child))) continue;
+      if (part === '**') {
+        if (item.isDirectory()) stack.push({ name: child, index });
+        else if (index + 1 === parts.length) stack.push({ name: child, index: index + 1 });
+      } else if (matchComponent(part, item.name)) {
+        stack.push({ name: child, index: index + 1 });
+      }
+    }
+    // Check the zero-component branch before exploring deeper directories.
+    if (part === '**') stack.push({ name, index: index + 1 });
+  }
+  return incomplete ? undefined : false;
+}
 
 export interface DiscoveryOptions {
   /** Also find instruction files in subdirectories (monorepos). */

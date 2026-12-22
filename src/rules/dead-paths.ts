@@ -1,6 +1,6 @@
 import { ContextFile, LintIssue, Config } from '../types';
 import { defaults } from '../config';
-import { entry, relativeName, caseCorrection, scopeOf } from '../repository';
+import { entry, relativeName, caseCorrection, scopeOf, globName, globExists } from '../repository';
 import { inlineSpans } from '../markdown';
 
 // Bare package imports such as lodash/map.js are ambiguous. Recognize common
@@ -38,12 +38,13 @@ const ROOT_FILE =
 const within = (scope: string, value: string) => (scope ? `${scope}/${relativeName(value)}` : value);
 
 function isReference(value: string, root: string, scope: string): boolean {
-  const clean = relativeName(value);
+  const clean = relativeName(value) ?? globName(value);
   if (!clean || /\s|^@/.test(clean)) return false;
   if (value.startsWith('./') || value.endsWith('/')) return true;
-  if (!clean.includes('/')) return ROOT_FILE.test(clean);
+  if (!clean.includes('/')) return ROOT_FILE.test(clean.replace(/[*?]/g, 'x'));
   const top = clean.split('/')[0];
   return (
+    /[*?]/.test(top) ||
     COMMON_ROOTS.has(top) ||
     entry(root, top) === 'directory' ||
     (!!scope && entry(root, within(scope, top)) === 'directory')
@@ -62,6 +63,22 @@ export function checkDeadPaths(files: ContextFile[], root: string, config: Confi
     for (const span of inlineSpans(file.content)) {
       const value = span.value;
       if (!isReference(value, root, scope)) continue;
+      const glob = globName(value);
+      if (glob) {
+        const scoped = scope
+          ? globExists(root, `${scope}/${glob}${value.endsWith('/') ? '/' : ''}`, config.exclude)
+          : false;
+        if (scoped === false && globExists(root, value, config.exclude) === false) {
+          issues.push({
+            rule: 'dead-paths',
+            severity: 'error',
+            file: file.name,
+            line: span.line,
+            message: `Referenced glob '${value}' matches no repository paths.`,
+          });
+        }
+        continue;
+      }
       const clean = relativeName(value)!;
       if (config.ignorePaths.includes(clean) || (scope && config.ignorePaths.includes(within(scope, value)))) continue;
       if (entry(root, value) !== 'missing' || (scope && entry(root, within(scope, value)) !== 'missing')) continue;

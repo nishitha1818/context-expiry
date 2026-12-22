@@ -74,7 +74,7 @@ The remaining warning signals another approaching expiry. With strict mode, the 
 |---|---|---|
 | `context-expiry` | Error | Expired or invalid explicitly annotated temporary instructions. |
 | `context-expiry-soon` | Warning | Instructions approaching the end of their declared validity window. |
-| `dead-paths` | Error | Explicit backticked repository paths that no longer exist. |
+| `dead-paths` | Error | Explicit backticked repository paths that no longer exist or [glob patterns](docs/dead-paths.md) matching nothing. |
 | `dead-scripts` | Error | Simple explicit `npm run`, `pnpm run`, `yarn run`, or `bun run` commands whose scripts are absent from the nearest `package.json` (or an enclosing one). |
 | `conflicting-tools` | Error | Contradictory affirmative package-manager directives between instruction files in the same folder. |
 | `token-bloat` | Warning | Individual instruction files exceeding an estimated token budget. |

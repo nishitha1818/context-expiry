@@ -57,7 +57,7 @@ test('validates explicit folders, root filenames, and relative paths', t => {
   assert.equal(issues.length, 3);
   assert.match(issues[0].message, /src\/gone/);
 });
-test('ignores URLs, aliases, package paths, globs, and unsafe paths', t => {
+test('ignores URLs, aliases, package paths, and unsafe paths', t => {
   const { root } = fixture(t);
   const input =
     'See `https://example.com/foo.ts` `@app/foo.ts` `lodash/map.js` `src/**/*.ts` `../outside.ts` `/etc/passwd`.';
@@ -65,6 +65,88 @@ test('ignores URLs, aliases, package paths, globs, and unsafe paths', t => {
   for (const value of ['../outside', '/outside', 'a/../b', 'C:/foo', 'a\\b', 'a/*'])
     assert.equal(relativeName(value), undefined);
 });
+test('checks single-segment and recursive globs against fixture files', t => {
+  const f = fixture(t);
+  f.write('src/top.test.ts', '');
+  f.write('src/nested/deep.test.ts', '');
+  f.write('src/nested/deeper/leaf.test.ts', '');
+  f.write('src/a1.ts', '');
+  f.write('src/a22.ts', '');
+  assert.deepEqual(
+    checkDeadPaths(
+      file('`src/*.test.ts` `src/a?.ts` `src/**/leaf.test.ts` `src/**/top.test.ts` `**/deep.test.ts`'),
+      f.root,
+    ),
+    [],
+  );
+  const missing = checkDeadPaths(
+    file('`src/*.py` `src/a???.ts` `src/*/leaf.test.ts` `src/**/missing.test.ts`'),
+    f.root,
+  );
+  assert.equal(missing.length, 4);
+  assert.ok(missing.every(issue => issue.rule === 'dead-paths' && !issue.fix));
+});
+
+test('checks glob scope at the nested package and repository root', t => {
+  const f = fixture(t);
+  f.write('packages/web/src/local.test.ts', '');
+  assert.deepEqual(checkDeadPaths(file('`src/*.test.ts` `./src/current.*`', 'packages/web/AGENTS.md'), f.root), []);
+  const missing = checkDeadPaths(file('`src/no-*.ts`', 'packages/web/AGENTS.md'), f.root);
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].file, 'packages/web/AGENTS.md');
+});
+
+test('glob matching preserves folder-only references and never proposes rewrites', t => {
+  const f = fixture(t);
+  f.write('src/dir/index.ts', '');
+  assert.deepEqual(checkDeadPaths(file('`src/d*/`'), f.root), []);
+  const issues = checkDeadPaths(file('`src/*.ts/` `src/*.js`'), f.root, {
+    ...defaults(),
+    pathReplacements: { 'src/*.js': 'src/current.ts' },
+  });
+  assert.equal(issues.length, 2);
+  assert.ok(issues.every(issue => !issue.fix));
+  assert.equal(checkDeadPaths(file('`src/current.ts`'), f.root).length, 0);
+});
+
+test('glob discovery does not descend into excluded folders', t => {
+  const f = fixture(t);
+  f.write('src/cache/only.test.ts', '');
+  f.write('src/node_modules/dependency/only.test.ts', '');
+  assert.equal(
+    checkDeadPaths(file('`src/**/only.test.ts`'), f.root, { ...defaults(), exclude: ['src/cache'] }).length,
+    1,
+  );
+  assert.deepEqual(checkDeadPaths(file('`src/cache/*.test.ts`'), f.root), []);
+});
+
+test('does not follow globbed symlinks', t => {
+  const f = fixture(t);
+  f.write('src/internal/test.txt', '');
+  try {
+    fs.symlinkSync(path.join(f.root, 'src/internal'), path.join(f.root, 'src/link'), 'dir');
+  } catch {
+    t.skip('symlinks unavailable');
+    return;
+  }
+  const missing = checkDeadPaths(file('`src/l*/test.txt` `src/link/*.txt`'), f.root);
+  assert.equal(missing.length, 2);
+});
+
+test('keeps invalid and unsupported glob references outside the rule', t => {
+  const { root } = fixture(t);
+  const input = [
+    '`../*.ts`',
+    '`src/../*.ts`',
+    '`/tmp/*.ts`',
+    '`@app/*.ts`',
+    '`https://example.com/*.ts`',
+    '`src/*.{ts,js}`',
+    '`src/[ab]*.ts`',
+  ].join(' ');
+  assert.deepEqual(checkDeadPaths(file(input), root), []);
+});
+
 test('ignores fences, multiline comments, block quotes, and escaped/double backticks', t => {
   const { root } = fixture(t);
   const content = [
