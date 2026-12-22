@@ -2,6 +2,7 @@ import { Config, ContextFile, LintIssue, LintRule, RuleId } from './types';
 import { checkDeadPaths } from './rules/dead-paths';
 import { checkDeadScripts } from './rules/dead-scripts';
 import { checkConflicts } from './rules/conflicts';
+import { checkLockfileMismatch } from './rules/lockfile-mismatch';
 import { checkTokenBloat, estimateTokens } from './rules/token-bloat';
 import { checkExpired, checkExpiring } from './rules/context-expiry';
 
@@ -10,6 +11,7 @@ export const RULES: Record<RuleId, LintRule> = {
   'dead-scripts': checkDeadScripts,
   'token-bloat': checkTokenBloat,
   'conflicting-tools': checkConflicts,
+  'lockfile-mismatch': checkLockfileMismatch,
   'context-expiry': checkExpired,
   'context-expiry-soon': checkExpiring,
 };

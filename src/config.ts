@@ -7,6 +7,7 @@ export const RULE_IDS: RuleId[] = [
   'dead-scripts',
   'token-bloat',
   'conflicting-tools',
+  'lockfile-mismatch',
   'context-expiry',
   'context-expiry-soon',
 ];
@@ -30,6 +31,7 @@ export function defaults(): Config {
       'dead-scripts': 'error',
       'token-bloat': 'warning',
       'conflicting-tools': 'error',
+      'lockfile-mismatch': 'error',
       'context-expiry': 'error',
       'context-expiry-soon': 'warning',
     },

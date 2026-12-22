@@ -32,6 +32,12 @@ const RULE_INFO: Record<RuleId, { name: string; short: string; full: string; lev
     short: 'Instruction files disagree on the package manager',
     full: 'Instruction files in the same scope give contradictory package-manager directives (for example npm and pnpm).',
   },
+  'lockfile-mismatch': {
+    name: 'LockfileMismatch',
+    level: 'error',
+    short: 'Instruction file names a package manager that does not match the lockfile',
+    full: 'An instruction file directs use of one package manager, but the repository lockfile belongs to another.',
+  },
   'token-bloat': {
     name: 'TokenBloat',
     level: 'warning',

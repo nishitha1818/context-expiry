@@ -5,6 +5,7 @@ export type RuleId =
   | 'dead-scripts'
   | 'token-bloat'
   | 'conflicting-tools'
+  | 'lockfile-mismatch'
   | 'context-expiry'
   | 'context-expiry-soon';
 export interface TextEdit {

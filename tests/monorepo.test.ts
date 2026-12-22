@@ -279,7 +279,7 @@ test('--format sarif emits a SARIF 2.1.0 log with relative locations and the usu
   assert.equal(log.version, '2.1.0');
   const run = log.runs[0];
   assert.equal(run.tool.driver.name, 'ContextExpiry');
-  assert.equal(run.tool.driver.rules.length, 6);
+  assert.equal(run.tool.driver.rules.length, 7);
   const results = run.results.map((x: any) => [
     x.ruleId,
     x.level,
